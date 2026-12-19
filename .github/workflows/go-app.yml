@@ -1,0 +1,121 @@
+# Builds a Go program for Mac and Linux and puts it on a release:
+#   <File>-<version>-mac-arm64.zip / -mac-x64.zip   (an .app, unsigned: first launch right-click → Open)
+#   <File>-<version>-linux-x64.AppImage, <File>-<version>-linux-amd64.deb, <File>-<version>-linux-arm64.deb
+#
+#   jobs:
+#     other:
+#       uses: Vakajank-cy/nova-setup/.github/workflows/go-app.yml@main
+#       with: { tag: v1.2.0, name: Keeper, file: Keeper, id: com.vakajank.keeper, icon: icon.png }
+#       permissions: { contents: write }
+name: Go app for Mac and Linux
+
+on:
+  workflow_call:
+    inputs:
+      tag:      { type: string, required: true }
+      name:     { type: string, required: true, description: "App name shown to people" }
+      file:     { type: string, required: true, description: "File name start, no spaces" }
+      id:       { type: string, required: true, description: "e.g. com.vakajank.keeper" }
+      icon:     { type: string, required: true, description: "Square PNG (512 px or bigger)" }
+      dir:      { type: string, required: false, default: ".", description: "Folder with the Go main package" }
+      go:       { type: string, required: false, default: "1.24" }
+      ldflags:  { type: string, required: false, default: "-s -w" }
+      category: { type: string, required: false, default: "Utility", description: "Linux menu category" }
+      args:     { type: string, required: false, default: "", description: "Arguments the menu entry passes" }
+      description: { type: string, required: false, default: "" }
+      background: { type: boolean, required: false, default: false, description: "Runs without a Dock icon on a Mac (menu-bar style)" }
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ inputs.tag }}
+      NAME: ${{ inputs.name }}
+      FILE: ${{ inputs.file }}
+      APPID: ${{ inputs.id }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: "${{ inputs.go }}", cache: false }
+      - name: Build
+        run: |
+          V="${TAG#v}"; echo "V=$V" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/bin"
+          cd "${{ inputs.dir }}"
+          for t in darwin/arm64 darwin/amd64 linux/amd64 linux/arm64; do
+            CGO_ENABLED=0 GOOS=${t%/*} GOARCH=${t#*/} go build -trimpath -ldflags "${{ inputs.ldflags }}" -o "$RUNNER_TEMP/bin/app-${t%/*}-${t#*/}" .
+          done
+          ls -la "$RUNNER_TEMP/bin"
+      - name: Icons
+        run: |
+          pip install --quiet pillow
+          python3 - "${{ inputs.icon }}" "$RUNNER_TEMP" <<'PY'
+          import sys
+          from PIL import Image
+          im = Image.open(sys.argv[1]).convert('RGBA')
+          im.resize((512, 512), Image.LANCZOS).save(sys.argv[2] + '/icon512.png')
+          im.resize((1024, 1024), Image.LANCZOS).save(sys.argv[2] + '/icon.icns', sizes=[(16,16),(32,32),(64,64),(128,128),(256,256),(512,512),(1024,1024)])
+          PY
+      - name: Mac apps
+        run: |
+          for a in arm64:arm64 x64:amd64; do
+            label=${a%%:*}; goarch=${a#*:}
+            root="$RUNNER_TEMP/mac-$label/$NAME.app/Contents"
+            mkdir -p "$root/MacOS" "$root/Resources"
+            cp "$RUNNER_TEMP/bin/app-darwin-$goarch" "$root/MacOS/$FILE"
+            chmod +x "$root/MacOS/$FILE"
+            cp "$RUNNER_TEMP/icon.icns" "$root/Resources/icon.icns"
+            BG=""; [ "${{ inputs.background }}" = "true" ] && BG="<key>LSUIElement</key><true/>"
+            cat > "$root/Info.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>CFBundleName</key><string>$NAME</string>
+            <key>CFBundleDisplayName</key><string>$NAME</string>
+            <key>CFBundleIdentifier</key><string>$APPID</string>
+            <key>CFBundleVersion</key><string>$V</string>
+            <key>CFBundleShortVersionString</key><string>$V</string>
+            <key>CFBundleExecutable</key><string>$FILE</string>
+            <key>CFBundleIconFile</key><string>icon</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+            <key>LSMinimumSystemVersion</key><string>11.0</string>
+            <key>NSHighResolutionCapable</key><true/>
+            $BG
+          </dict></plist>
+          PLIST
+            (cd "$RUNNER_TEMP/mac-$label" && zip -qry "$GITHUB_WORKSPACE/$FILE-$V-mac-$label.zip" "$NAME.app")
+          done
+      - name: Linux AppImage and .deb
+        run: |
+          low=$(echo "$FILE" | tr 'A-Z' 'a-z')
+          desk() {
+            printf '[Desktop Entry]\nType=Application\nName=%s\nExec=%s %s\nIcon=%s\nCategories=%s;\nComment=%s\nTerminal=false\n' "$NAME" "$1" "${{ inputs.args }}" "$low" "${{ inputs.category }}" "${{ inputs.description }}"
+          }
+          # AppImage (x64)
+          curl -sSL -o "$RUNNER_TEMP/appimagetool" https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x "$RUNNER_TEMP/appimagetool"
+          D="$RUNNER_TEMP/AppDir"; mkdir -p "$D/usr/bin"
+          cp "$RUNNER_TEMP/bin/app-linux-amd64" "$D/usr/bin/$low"
+          cp "$RUNNER_TEMP/icon512.png" "$D/$low.png"
+          desk "$low" > "$D/$low.desktop"
+          printf '#!/bin/sh\nexec "$(dirname "$(readlink -f "$0")")/usr/bin/%s" "$@"\n' "$low" > "$D/AppRun"; chmod +x "$D/AppRun"
+          ARCH=x86_64 "$RUNNER_TEMP/appimagetool" --appimage-extract-and-run "$D" "$FILE-$V-linux-x64.AppImage"
+          # .deb (x64 and arm64)
+          for a in amd64 arm64; do
+            P="$RUNNER_TEMP/deb-$a"
+            mkdir -p "$P/DEBIAN" "$P/usr/bin" "$P/usr/share/applications" "$P/usr/share/icons/hicolor/512x512/apps"
+            cp "$RUNNER_TEMP/bin/app-linux-$a" "$P/usr/bin/$low"; chmod 755 "$P/usr/bin/$low"
+            cp "$RUNNER_TEMP/icon512.png" "$P/usr/share/icons/hicolor/512x512/apps/$low.png"
+            desk "/usr/bin/$low" > "$P/usr/share/applications/$low.desktop"
+            printf 'Package: %s\nVersion: %s\nArchitecture: %s\nMaintainer: Vakaris Jonas Jankauskas <vakajank-cy@users.noreply.github.com>\nDescription: %s\nSection: utils\nPriority: optional\n' "$low" "$V" "$a" "${{ inputs.description }}" > "$P/DEBIAN/control"
+            dpkg-deb --root-owner-group --build "$P" "$FILE-$V-linux-$a.deb"
+          done
+          ls -la *.zip *.AppImage *.deb
+      - name: Upload to release
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "$NAME $V" --notes " " || true
+          gh release upload "$TAG" *.zip *.AppImage *.deb --clobber
