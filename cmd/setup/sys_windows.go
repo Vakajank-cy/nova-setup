@@ -202,9 +202,24 @@ func runElevated(exe, args string, timeout time.Duration) error {
 }
 
 // closeApp stops the app if it is running from the install folder
+// (no /T: when an app updates itself, this setup was started from the app's own process tree)
 func closeApp(cfg kit.Config) {
-	_ = hidden("taskkill.exe", "/F", "/T", "/IM", cfg.Exe)
-	time.Sleep(700 * time.Millisecond)
+	_ = hidden("taskkill.exe", "/F", "/IM", cfg.Exe)
+	for i := 0; i < 40 && appRunning(cfg.Exe); i++ { // wait until the files are free, at most 10 s
+		time.Sleep(250 * time.Millisecond)
+	}
+	time.Sleep(300 * time.Millisecond)
+}
+
+// appRunning tells whether any process with this .exe name is still open
+func appRunning(exe string) bool {
+	c := exec.Command("tasklist.exe", "/FI", "IMAGENAME eq "+exe, "/NH")
+	c.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
+	out, err := c.Output()
+	if err != nil {
+		return false
+	}
+	return strings.Contains(strings.ToLower(string(out)), strings.ToLower(exe))
 }
 
 func shortcut(lnk, target, dir, desc string) error {

@@ -174,6 +174,10 @@ func main() {
 	}
 	if silent {
 		if err := doInstall(install, true, false, nil); err != nil {
+			// a quiet install that failed must not leave the person with a removed app and no word
+			msgBox(L(cfg.Name+" nepavyko atnaujinti.", cfg.Name+" could not be updated.")+"\n\n"+err.Error()+"\n\n"+
+				L("Atsidarys diegimo langas, pabandyk dar kartą.", "The setup window will open, please try again."), 0x30)
+			showWindow(map[string]any{"mode": "install", "dir": install, "existing": exists(filepath.Join(install, cfg.Exe))})
 			os.Exit(1)
 		}
 		return
