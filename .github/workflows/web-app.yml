@@ -1,0 +1,192 @@
+# Turns a web app (one folder with index.html) into apps for every platform and puts them on a release:
+# Windows (installer + portable), Mac (.dmg, Apple chip and Intel), Linux (.AppImage and .deb),
+# Android (.apk) and iPhone (.ipa, unsigned, for AltStore or Sideloadly).
+#
+# Use it from another repository:
+#   jobs:
+#     web:   (build your page, then)  - uses: actions/upload-artifact@v4  with: { name: web, path: <folder with index.html> }
+#     apps:
+#       needs: web
+#       uses: Vakajank-cy/nova-setup/.github/workflows/web-app.yml@main
+#       with: { tag: v1.0.0, name: My App, id: com.vakajank.myapp, file: My-App, icon: assets/icon.png }
+#       permissions: { contents: write }
+name: Web app for every platform
+
+on:
+  workflow_call:
+    inputs:
+      tag:         { type: string, required: true,  description: "Release tag, e.g. v1.2.0 (the release must exist or is created)" }
+      name:        { type: string, required: true,  description: "App name shown to people" }
+      id:          { type: string, required: true,  description: "Unique id, e.g. com.vakajank.wave" }
+      file:        { type: string, required: true,  description: "File name start, no spaces, e.g. Wave" }
+      icon:        { type: string, required: true,  description: "Square PNG in the calling repository (1024 px best)" }
+      background:  { type: string, required: false, default: "#0a0a0f" }
+      accent:      { type: string, required: false, default: "#7c5cff" }
+      description: { type: string, required: false, default: "" }
+      description-lt: { type: string, required: false, default: "" }
+      category:    { type: string, required: false, default: "public.app-category.entertainment" }
+      artifact:    { type: string, required: false, default: "web" }
+
+permissions:
+  contents: write
+
+env:
+  TAG: ${{ inputs.tag }}
+
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: "${{ inputs.artifact }}", path: _desk/web }
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Version
+        shell: bash
+        run: echo "V=${TAG#v}" >> "$GITHUB_ENV"
+      - name: Make the desktop app
+        shell: bash
+        env:
+          I_NAME: ${{ inputs.name }}
+          I_ID: ${{ inputs.id }}
+          I_FILE: ${{ inputs.file }}
+          I_BG: ${{ inputs.background }}
+          I_DESC: ${{ inputs.description }}
+          I_CAT: ${{ inputs.category }}
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: |
+          cp "${{ inputs.icon }}" _desk/icon.png
+          cd _desk
+          cat > main.js <<'JS'
+          const { app, BrowserWindow, shell, session } = require('electron');
+          const path = require('path');
+          const cfg = require('./package.json');
+          app.whenReady().then(() => {
+            session.defaultSession.setPermissionRequestHandler((wc, perm, cb) => cb(['media', 'fullscreen', 'notifications', 'clipboard-sanitized-write'].includes(perm)));
+            const w = new BrowserWindow({ width: 1200, height: 820, backgroundColor: cfg.bg, autoHideMenuBar: true, title: cfg.productName, icon: path.join(__dirname, 'icon.png') });
+            w.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
+            w.loadFile(path.join(__dirname, 'web', 'index.html'));
+          });
+          app.on('window-all-closed', () => app.quit());
+          JS
+          node -e '
+            const e=process.env, v=process.env.V;
+            require("fs").writeFileSync("package.json", JSON.stringify({
+              name: e.I_FILE.toLowerCase(), productName: e.I_NAME, version: v, main: "main.js", bg: e.I_BG,
+              author: { name: "Vakaris Jonas Jankauskas", email: "vakajank-cy@users.noreply.github.com" },
+              description: e.I_DESC || e.I_NAME, homepage: "https://github.com/" + process.env.GITHUB_REPOSITORY,
+              build: {
+                appId: e.I_ID, productName: e.I_NAME, icon: "icon.png",
+                files: ["main.js", "web/**/*", "icon.png", "package.json"],
+                win: { target: [{ target: "dir", arch: ["x64"] }, { target: "portable", arch: ["x64"] }] },
+                portable: { artifactName: e.I_FILE + "-${version}-portable.exe" },
+                mac: { target: [{ target: "dmg", arch: ["x64", "arm64"] }], identity: "-", category: e.I_CAT },
+                dmg: { artifactName: e.I_FILE + "-${version}-mac-${arch}.dmg" },
+                linux: { target: ["AppImage", "deb"], category: "AudioVideo", maintainer: "Vakaris Jonas Jankauskas" },
+                appImage: { artifactName: e.I_FILE + "-${version}-linux-x64.AppImage" },
+                deb: { artifactName: e.I_FILE + "-${version}-linux-amd64.deb" }
+              }
+            }, null, 2));'
+          npm install --save-dev --no-audit --no-fund electron@33 electron-builder@25
+          npx electron-builder --publish never
+      - name: Make the installer (Nova Setup)
+        if: runner.os == 'Windows'
+        uses: Vakajank-cy/nova-setup@main
+        with:
+          name: ${{ inputs.name }}
+          version: ${{ env.V }}
+          dir: _desk/dist/win-unpacked
+          exe: ${{ inputs.name }}.exe
+          out: _desk/dist/${{ inputs.file }}-Setup-${{ env.V }}.exe
+          icon: ${{ inputs.icon }}
+          id: ${{ inputs.id }}
+          accent: ${{ inputs.accent }}
+          description: ${{ inputs.description }}
+          description-lt: ${{ inputs.description-lt }}
+          url: https://github.com/${{ github.repository }}
+          data: "%APPDATA%\\${{ inputs.name }}"
+      - name: Upload to release
+        shell: bash
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "${{ inputs.name }} ${TAG#v}" --notes " " || true
+          files=$(ls _desk/dist/*.exe _desk/dist/*.dmg _desk/dist/*.AppImage _desk/dist/*.deb 2>/dev/null | grep -v -i "uninstall" || true)
+          echo "$files"
+          gh release upload "$TAG" $files --clobber
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: "${{ inputs.artifact }}", path: _www }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Build APK
+        env: { I_NAME: "${{ inputs.name }}", I_ID: "${{ inputs.id }}", I_BG: "${{ inputs.background }}" }
+        run: |
+          mkdir -p "$RUNNER_TEMP/app/www" && cp -R _www/. "$RUNNER_TEMP/app/www/"
+          cp "${{ inputs.icon }}" "$RUNNER_TEMP/logo.png"
+          cd "$RUNNER_TEMP/app"
+          npm init -y > /dev/null
+          npm i @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+          npx cap init "$I_NAME" "$I_ID" --web-dir www
+          node -e "const fs=require('fs');const c=JSON.parse(fs.readFileSync('capacitor.config.json'));c.android=Object.assign({},c.android,{allowMixedContent:true});c.server=Object.assign({},c.server,{androidScheme:'https',cleartext:true});fs.writeFileSync('capacitor.config.json',JSON.stringify(c,null,2))"
+          npx cap add android
+          mkdir -p assets && cp "$RUNNER_TEMP/logo.png" assets/logo.png
+          npm i -D @capacitor/assets@3
+          npx capacitor-assets generate --android --iconBackgroundColor "$I_BG" --iconBackgroundColorDark "$I_BG" --splashBackgroundColor "$I_BG" --splashBackgroundColorDark "$I_BG"
+          sed -i "s/versionName \"1.0\"/versionName \"${TAG#v}\"/" android/app/build.gradle
+          npx cap sync android
+          cd android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/${{ inputs.file }}.apk"
+      - name: Upload to release
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "${{ inputs.name }} ${TAG#v}" --notes " " || true
+          gh release upload "$TAG" "${{ inputs.file }}.apk" --clobber
+
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: "${{ inputs.artifact }}", path: _www }
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Build iPhone app
+        env: { I_NAME: "${{ inputs.name }}", I_ID: "${{ inputs.id }}", I_BG: "${{ inputs.background }}" }
+        run: |
+          mkdir -p "$RUNNER_TEMP/app/www" && cp -R _www/. "$RUNNER_TEMP/app/www/"
+          cp "${{ inputs.icon }}" "$RUNNER_TEMP/logo.png"
+          cd "$RUNNER_TEMP/app"
+          npm init -y > /dev/null
+          npm i @capacitor/core@6 @capacitor/cli@6 @capacitor/ios@6
+          npx cap init "$I_NAME" "$I_ID" --web-dir www
+          node -e "const fs=require('fs');const c=JSON.parse(fs.readFileSync('capacitor.config.json'));c.ios=Object.assign({},c.ios,{contentInset:'always'});fs.writeFileSync('capacitor.config.json',JSON.stringify(c,null,2))"
+          npx cap add ios
+          /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity dict" ios/App/App/Info.plist || true
+          /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsArbitraryLoads bool true" ios/App/App/Info.plist || true
+          /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes array" ios/App/App/Info.plist || true
+          /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes:0 string audio" ios/App/App/Info.plist || true
+          mkdir -p assets && cp "$RUNNER_TEMP/logo.png" assets/logo.png
+          npm i -D @capacitor/assets@3
+          npx capacitor-assets generate --ios --iconBackgroundColor "$I_BG" --iconBackgroundColorDark "$I_BG" --splashBackgroundColor "$I_BG" --splashBackgroundColorDark "$I_BG"
+          sed -i '' "s/MARKETING_VERSION = 1.0;/MARKETING_VERSION = ${TAG#v};/g" ios/App/App.xcodeproj/project.pbxproj
+          npx cap sync ios
+          cd ios/App
+          xcodebuild -workspace App.xcworkspace -scheme App -configuration Release -sdk iphoneos -derivedDataPath out CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+          mkdir Payload && cp -R out/Build/Products/Release-iphoneos/App.app Payload/
+          zip -qry "$GITHUB_WORKSPACE/${{ inputs.file }}.ipa" Payload
+      - name: Upload to release
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "${{ inputs.name }} ${TAG#v}" --notes " " || true
+          gh release upload "$TAG" "${{ inputs.file }}.ipa" --clobber
