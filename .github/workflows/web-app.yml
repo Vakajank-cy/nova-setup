@@ -31,6 +31,7 @@ on:
       desktop:     { type: boolean, required: false, default: true, description: "Build the computer apps (turn off when the project already has them)" }
       windows:     { type: boolean, required: false, default: true, description: "Also build the Windows app (turn off when the project has its own)" }
       phones:      { type: boolean, required: false, default: true, description: "Also build Android and iPhone apps" }
+      device:      { type: string, required: false, default: "", description: "Phone features the page uses, comma separated: location, camera, keep-awake" }
 
 permissions:
   contents: write
@@ -152,7 +153,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 20 }
       - name: Build APK
-        env: { I_NAME: "${{ inputs.name }}", I_ID: "${{ inputs.id }}", I_BG: "${{ inputs.background }}", I_URL: "${{ inputs.url }}", I_HTTP: "${{ inputs.native-http }}" }
+        env: { I_NAME: "${{ inputs.name }}", I_ID: "${{ inputs.id }}", I_BG: "${{ inputs.background }}", I_URL: "${{ inputs.url }}", I_HTTP: "${{ inputs.native-http }}", I_DEV: "${{ inputs.device }}" }
         run: |
           mkdir -p "$RUNNER_TEMP/app/www" && cp -R _www/. "$RUNNER_TEMP/app/www/"
           cp "${{ inputs.icon }}" "$RUNNER_TEMP/logo.png"
@@ -162,6 +163,14 @@ jobs:
           npx cap init "$I_NAME" "$I_ID" --web-dir www
           node -e "const fs=require('fs');const c=JSON.parse(fs.readFileSync('capacitor.config.json'));c.android=Object.assign({},c.android,{allowMixedContent:true});c.server=Object.assign({},c.server,{androidScheme:'https',cleartext:true});if(process.env.I_URL){c.server.url=process.env.I_URL;c.server.errorPath='index.html'}if(process.env.I_HTTP==='true'){c.plugins=Object.assign({},c.plugins,{CapacitorHttp:{enabled:true}})}fs.writeFileSync('capacitor.config.json',JSON.stringify(c,null,2))"
           npx cap add android
+          if [ -n "$I_DEV" ]; then
+            M=android/app/src/main/AndroidManifest.xml; P=""
+            case ",$I_DEV," in *,location,*) P="$P<uses-permission android:name=\"android.permission.ACCESS_FINE_LOCATION\" /><uses-permission android:name=\"android.permission.ACCESS_COARSE_LOCATION\" /><uses-feature android:name=\"android.hardware.location.gps\" android:required=\"false\" />";; esac
+            case ",$I_DEV," in *,camera,*) P="$P<uses-permission android:name=\"android.permission.CAMERA\" /><uses-feature android:name=\"android.hardware.camera\" android:required=\"false\" />";; esac
+            case ",$I_DEV," in *,keep-awake,*) P="$P<uses-permission android:name=\"android.permission.WAKE_LOCK\" />";; esac
+            sed -i "s#</manifest>#$P</manifest>#" "$M"
+            grep -c uses-permission "$M"
+          fi
           mkdir -p assets && cp "$RUNNER_TEMP/logo.png" assets/logo.png
           npm i -D @capacitor/assets@3
           npx capacitor-assets generate --android --iconBackgroundColor "$I_BG" --iconBackgroundColorDark "$I_BG" --splashBackgroundColor "$I_BG" --splashBackgroundColorDark "$I_BG"
@@ -190,7 +199,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 20 }
       - name: Build iPhone app
-        env: { I_NAME: "${{ inputs.name }}", I_ID: "${{ inputs.id }}", I_BG: "${{ inputs.background }}", I_URL: "${{ inputs.url }}", I_HTTP: "${{ inputs.native-http }}" }
+        env: { I_NAME: "${{ inputs.name }}", I_ID: "${{ inputs.id }}", I_BG: "${{ inputs.background }}", I_URL: "${{ inputs.url }}", I_HTTP: "${{ inputs.native-http }}", I_DEV: "${{ inputs.device }}" }
         run: |
           mkdir -p "$RUNNER_TEMP/app/www" && cp -R _www/. "$RUNNER_TEMP/app/www/"
           cp "${{ inputs.icon }}" "$RUNNER_TEMP/logo.png"
@@ -204,6 +213,12 @@ jobs:
           /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsArbitraryLoads bool true" ios/App/App/Info.plist || true
           /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes array" ios/App/App/Info.plist || true
           /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes:0 string audio" ios/App/App/Info.plist || true
+          PL=ios/App/App/Info.plist
+          case ",$I_DEV," in *,location,*)
+            /usr/libexec/PlistBuddy -c "Add :NSLocationWhenInUseUsageDescription string $I_NAME uses your location to show where you are on the map." $PL || true ;; esac
+          case ",$I_DEV," in *,camera,*)
+            /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string $I_NAME uses the camera when you take a photo." $PL || true
+            /usr/libexec/PlistBuddy -c "Add :NSPhotoLibraryUsageDescription string $I_NAME lets you pick a photo." $PL || true ;; esac
           mkdir -p assets && cp "$RUNNER_TEMP/logo.png" assets/logo.png
           npm i -D @capacitor/assets@3
           npx capacitor-assets generate --ios --iconBackgroundColor "$I_BG" --iconBackgroundColorDark "$I_BG" --splashBackgroundColor "$I_BG" --splashBackgroundColorDark "$I_BG"
