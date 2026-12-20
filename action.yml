@@ -15,6 +15,7 @@ inputs:
   accent2:     { description: "Second colour of the gradient", required: false, default: "" }
   description: { description: "One sentence about the app (English)", required: false, default: "" }
   description-lt: { description: "One sentence about the app (Lithuanian)", required: false, default: "" }
+  description-ru: { description: "One sentence about the app (Russian)", required: false, default: "" }
   url:         { description: "Web page of the app", required: false, default: "" }
   license:     { description: "License file shown in the installer", required: false, default: "LICENSE" }
   data:        { description: "Settings folders, separated by ;  e.g. %APPDATA%\\Recall", required: false, default: "" }
@@ -42,6 +43,7 @@ runs:
         I_ACCENT2: ${{ inputs.accent2 }}
         I_DESC: ${{ inputs.description }}
         I_DESC_LT: ${{ inputs.description-lt }}
+        I_DESC_RU: ${{ inputs.description-ru }}
         I_URL: ${{ inputs.url }}
         I_LICENSE: ${{ inputs.license }}
         I_DATA: ${{ inputs.data }}
@@ -65,4 +67,4 @@ runs:
         rm -f cmd/setup/rsrc_windows_amd64.syso
         go run ./cmd/pack -stub "$RUNNER_TEMP/novasetup-stub.exe" -dir "$(abs "$I_DIR")" -out "$(abs "$I_OUT")" \
           -name "$I_NAME" -version "$V" -exe "$I_EXE" -icon "$ICON" -id "$I_ID" -accent "$I_ACCENT" -accent2 "$I_ACCENT2" \
-          -desc "$I_DESC" -desc-lt "$I_DESC_LT" -url "$I_URL" -license "$LIC" -data "$I_DATA" -old "$I_OLD" -types "$I_TYPES" -publisher "$I_PUB"
+          -desc "$I_DESC" -desc-lt "$I_DESC_LT" -desc-ru "$I_DESC_RU" -url "$I_URL" -license "$LIC" -data "$I_DATA" -old "$I_OLD" -types "$I_TYPES" -publisher "$I_PUB"
