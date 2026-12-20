@@ -32,6 +32,7 @@ func main() {
 	flag.StringVar(&c.Publisher, "publisher", "Vakaris Jonas Jankauskas", "publisher")
 	flag.StringVar(&c.Description, "desc", "", "one sentence about the app (English)")
 	flag.StringVar(&c.DescriptionLT, "desc-lt", "", "one sentence about the app (Lithuanian)")
+	flag.StringVar(&c.DescriptionRU, "desc-ru", "", "one sentence about the app (Russian)")
 	flag.StringVar(&c.Accent, "accent", "#7c5cff", "main colour")
 	flag.StringVar(&c.Accent2, "accent2", "", "second colour")
 	flag.StringVar(&c.URL, "url", "", "web page of the app")

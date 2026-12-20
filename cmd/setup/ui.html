@@ -120,7 +120,8 @@ h2{font-family:"Segoe UI Variable Display","Segoe UI",sans-serif;font-size:30px;
 <script>
 const BOOT = /*BOOT*/null || {cfg:{name:'Recall',version:'1.0.2',exe:'Recall.exe',publisher:'Vakaris Jonas Jankauskas',description:'Study helper with spaced repetition.',accent:'#7c5cff',accent2:'#ff4f8b',license:'MIT License'},lang:'lt',state:{mode:'install',dir:'C:\\Users\\vakar\\AppData\\Local\\Programs\\Recall'}};
 const C = BOOT.cfg, S = BOOT.state, LT = BOOT.lang === 'lt';
-const t = (lt, en) => LT ? lt : en;
+const RU = BOOT.lang === 'ru';
+const t = (lt, en, ru) => LT ? lt : RU && ru ? ru : en;
 const $ = (id) => document.getElementById(id);
 const send = (o) => window.chrome && chrome.webview ? chrome.webview.postMessage(JSON.stringify(o)) : console.log(o);
 document.documentElement.style.setProperty('--a', C.accent || '#7c5cff');
@@ -133,23 +134,23 @@ $('bigIcon').innerHTML = iconHTML() + '<div class="glow"></div>';
 $('miniIcon').innerHTML = iconHTML();
 $('name').textContent = C.name;
 $('ver').textContent = 'v' + (C.version || '');
-$('desc').textContent = (LT && C.descriptionLt) || C.description || '';
+$('desc').textContent = (LT && C.descriptionLt) || (RU && C.descriptionRu) || C.description || '';
 $('pub').textContent = '© ' + (C.publisher || '');
-$('licBtn').textContent = t('Licencija', 'License');
+$('licBtn').textContent = t('Licencija', 'License', 'Лицензия');
 $('licBtn').style.display = C.license ? '' : 'none';
-$('urlBtn').textContent = C.url ? t('Svetainė', 'Website') : '';
+$('urlBtn').textContent = C.url ? t('Svetainė', 'Website', 'Сайт') : '';
 $('urlBtn').onclick = () => send({ cmd: 'url' });
-$('licTitle').textContent = t('Licencija', 'License');
+$('licTitle').textContent = t('Licencija', 'License', 'Лицензия');
 $('licText').textContent = (C.license || '').replace(/\r/g, '').replace(/([^\n])\n(?!\n)/g, '$1 ');
 $('licBtn').onclick = () => $('lic').classList.add('on');
 $('licOk').onclick = () => $('lic').classList.remove('on');
-$('browse').textContent = t('Keisti…', 'Change…');
-$('tDesktop').textContent = t('Nuoroda darbalaukyje', 'Desktop shortcut');
-$('tLaunch').textContent = t('Atidaryti įdiegus', 'Open when done');
-$('tWipe').textContent = t('Taip pat ištrinti nustatymus ir duomenis', 'Also delete settings and data');
-$('cancel').textContent = t('Atšaukti', 'Cancel');
-$('closeBtn').textContent = $('closeBtn2').textContent = t('Uždaryti', 'Close');
-$('retry').textContent = t('Bandyti dar kartą', 'Try again');
+$('browse').textContent = t('Keisti…', 'Change…', 'Изменить…');
+$('tDesktop').textContent = t('Nuoroda darbalaukyje', 'Desktop shortcut', 'Ярлык на рабочем столе');
+$('tLaunch').textContent = t('Atidaryti įdiegus', 'Open when done', 'Открыть после установки');
+$('tWipe').textContent = t('Taip pat ištrinti nustatymus ir duomenis', 'Also delete settings and data', 'Также удалить настройки и данные');
+$('cancel').textContent = t('Atšaukti', 'Cancel', 'Отмена');
+$('closeBtn').textContent = $('closeBtn2').textContent = t('Uždaryti', 'Close', 'Закрыть');
+$('retry').textContent = t('Bandyti dar kartą', 'Try again', 'Попробовать ещё раз');
 
 let dir = S.dir || '';
 function setDirText() { $('dir').textContent = '\u200e' + dir; $('dir').title = dir; }
@@ -157,24 +158,24 @@ setDirText();
 
 const uninstall = S.mode === 'uninstall';
 if (uninstall) {
-  $('kicker').textContent = t('Pašalinimas', 'Uninstall');
+  $('kicker').textContent = t('Pašalinimas', 'Uninstall', 'Удаление');
   $('desc').textContent = t(`${C.name} bus pašalinta iš šio kompiuterio.`, `${C.name} will be removed from this computer.`);
   $('browse').style.display = 'none';
   $('desktop').parentElement.style.display = 'none';
   $('launch').parentElement.style.display = 'none';
   if (S.hasData) $('dataBox').style.display = '';
   else $('opts').querySelector('.checks').style.display = 'none';
-  $('go').textContent = t('Pašalinti', 'Remove');
+  $('go').textContent = t('Pašalinti', 'Remove', 'Удалить');
   $('go').classList.add('danger');
   $('bigIcon').style.filter = 'saturate(.6)';
 } else {
-  $('kicker').textContent = S.existing ? t('Atnaujinimas', 'Update') : t('Diegimas', 'Install');
-  $('go').textContent = S.existing ? t('Atnaujinti', 'Update') : t('Įdiegti', 'Install');
+  $('kicker').textContent = S.existing ? t('Atnaujinimas', 'Update', 'Обновление') : t('Diegimas', 'Install', 'Установка');
+  $('go').textContent = S.existing ? t('Atnaujinti', 'Update', 'Обновить') : t('Įdiegti', 'Install', 'Установить');
 }
 $('browse').onclick = () => send({ cmd: 'browse' });
 $('cancel').onclick = () => send({ cmd: 'close' });
 $('closeBtn').onclick = $('closeBtn2').onclick = () => send({ cmd: 'close' });
-$('openBtn').textContent = t('Atidaryti ', 'Open ') + C.name;
+$('openBtn').textContent = t('Atidaryti ', 'Open ', 'Открыть ') + C.name;
 $('openBtn').onclick = () => send({ cmd: 'open' });
 
 function show(id) { document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('on', s.id === id)); }
@@ -182,7 +183,7 @@ function start() {
   show('working');
   $('workText').style.display = ''; $('doneText').style.display = 'none'; $('errText').style.display = 'none'; $('bar').style.display = '';
   document.querySelector('.ringbox').classList.remove('done');
-  ui.progress(t('Ruošiamasi…', 'Getting ready…'), 0);
+  ui.progress(t('Ruošiamasi…', 'Getting ready…', 'Подготовка…'), 0);
   if (uninstall) send({ cmd: 'uninstall', keepData: !$('wipe').checked });
   else send({ cmd: 'install', dir, desktop: $('desktop').checked, launch: false });
 }
@@ -205,7 +206,7 @@ window.ui = {
       $('workText').style.display = 'none'; $('bar').style.display = 'none'; $('doneText').style.display = '';
       if (uninstall) {
         $('doneTitle').textContent = t(`${C.name} pašalinta`, `${C.name} was removed`);
-        $('doneSub').textContent = t('Ačiū, kad naudojai!', 'Thank you for using it!');
+        $('doneSub').textContent = t('Ačiū, kad naudojai!', 'Thank you for using it!', 'Спасибо, что пользовался!');
         $('openBtn').style.display = 'none';
       } else {
         $('doneTitle').textContent = t(`${C.name} paruošta!`, `${C.name} is ready!`);
@@ -217,8 +218,8 @@ window.ui = {
   },
   failed(msg) {
     $('workText').style.display = 'none'; $('bar').style.display = 'none'; $('errText').style.display = '';
-    $('errTitle').textContent = t('Nepavyko', 'Something went wrong');
-    $('errMsg').textContent = msg + (LT ? '\n\nUždaryk ' + C.name + ', jei ji atidaryta, ir bandyk dar kartą.' : '\n\nClose ' + C.name + ' if it is open and try again.');
+    $('errTitle').textContent = t('Nepavyko', 'Something went wrong', 'Не получилось');
+    $('errMsg').textContent = msg + t('\n\nUždaryk ' + C.name + ', jei ji atidaryta, ir bandyk dar kartą.', '\n\nClose ' + C.name + ' if it is open and try again.', '\n\nЗакрой ' + C.name + ', если программа открыта, и попробуй ещё раз.');
   },
 };
 

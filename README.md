@@ -6,7 +6,7 @@
 - **Progress:** a ring around the icon fills up while the files are copied.
 - **Done:** a ✓ and an **Open** button.
 - **Uninstall:** the same style, with an option to also delete the app's settings.
-- **Language:** Lithuanian or English, following the Windows language.
+- **Language:** Lithuanian, English or Russian, following the Windows language.
 
 What it does on the computer:
 

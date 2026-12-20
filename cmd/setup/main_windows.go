@@ -4,7 +4,8 @@
 // with an uninstaller, and replaces earlier installs made with the old installers.
 //
 // Command line:  /S (or /VERYSILENT)  quiet install (no window)    /D=<folder>  install folder
-//                --uninstall [/S]   remove the app (this is what "Uninstall <App>.exe" runs)
+//
+//	--uninstall [/S]   remove the app (this is what "Uninstall <App>.exe" runs)
 package main
 
 import (
@@ -92,6 +93,7 @@ var (
 	hwnd    uintptr
 	web     *edge.Chromium
 	lt      bool
+	lang    = "en" // "lt", "en" or "ru"
 	cfg     kit.Config
 	pay     *kit.Payload
 	busy    bool
@@ -106,9 +108,13 @@ func init() { runtime.LockOSThread() }
 
 func u16(s string) *uint16 { p, _ := windows.UTF16PtrFromString(s); return p }
 
-func L(ltText, en string) string {
+// L picks the text in the setup's language: Lithuanian, Russian or English.
+func L(ltText, en string, ru ...string) string {
 	if lt {
 		return ltText
+	}
+	if lang == "ru" && len(ru) > 0 {
+		return ru[0]
 	}
 	return en
 }
@@ -137,10 +143,16 @@ func js(fn string, args ...any) {
 
 func main() {
 	r, _, _ := pGetUserDefaultUILang.Call()
-	lt = r&0x3ff == 0x27
-	if v := os.Getenv("NOVASETUP_LANG"); v != "" {
-		lt = v == "lt"
+	switch r & 0x3ff {
+	case 0x27:
+		lang = "lt"
+	case 0x19, 0x22, 0x23: // Russian, Ukrainian, Belarusian
+		lang = "ru"
 	}
+	if v := os.Getenv("NOVASETUP_LANG"); v == "lt" || v == "en" || v == "ru" {
+		lang = v
+	}
+	lt = lang == "lt"
 	selfExe, _ = os.Executable()
 	silent := false
 	for _, a := range os.Args[1:] {
@@ -164,7 +176,7 @@ func main() {
 	var err error
 	pay, err = kit.Open(selfExe)
 	if err != nil {
-		msgBox(L("Šiame diegimo faile nėra programos.", "There is no app inside this setup file.")+"\n\n"+err.Error(), 0x10)
+		msgBox(L("Šiame diegimo faile nėra programos.", "There is no app inside this setup file.", "В этом установщике нет программы.")+"\n\n"+err.Error(), 0x10)
 		os.Exit(1)
 	}
 	defer pay.Close()
@@ -176,7 +188,7 @@ func main() {
 		if err := doInstall(install, true, false, nil); err != nil {
 			// a quiet install that failed must not leave the person with a removed app and no word
 			msgBox(L(cfg.Name+" nepavyko atnaujinti.", cfg.Name+" could not be updated.")+"\n\n"+err.Error()+"\n\n"+
-				L("Atsidarys diegimo langas, pabandyk dar kartą.", "The setup window will open, please try again."), 0x30)
+				L("Atsidarys diegimo langas, pabandyk dar kartą.", "The setup window will open, please try again.", "Откроется окно установки, попробуй ещё раз."), 0x30)
 			showWindow(map[string]any{"mode": "install", "dir": install, "existing": exists(filepath.Join(install, cfg.Exe))})
 			os.Exit(1)
 		}
@@ -202,17 +214,17 @@ func doInstall(dir string, desktop, quiet bool, report step) (err error) {
 	}()
 	dir = filepath.Clean(dir)
 	if !filepath.IsAbs(dir) || len(dir) < 4 {
-		return errors.New(L("Pasirink tikrą aplanką.", "Choose a real folder."))
+		return errors.New(L("Pasirink tikrą aplanką.", "Choose a real folder.", "Выбери настоящую папку."))
 	}
-	report(L("Uždaroma "+cfg.Name+"…", "Closing "+cfg.Name+"…"), 0.02)
+	report(L("Uždaroma "+cfg.Name+"…", "Closing "+cfg.Name+"…", "Закрывается "+cfg.Name+"…"), 0.02)
 	closeApp(cfg)
 	for _, o := range oldInstalls(cfg) {
-		report(L("Šalinama sena versija…", "Removing the old version…"), 0.05)
+		report(L("Šalinama sena versija…", "Removing the old version…", "Удаляется старая версия…"), 0.05)
 		removeOld(o)
 	}
 	// clear the old program files (settings live elsewhere and are kept)
 	if exists(filepath.Join(dir, cfg.Exe)) || exists(filepath.Join(dir, ".novasetup.json")) {
-		report(L("Ruošiamas aplankas…", "Preparing the folder…"), 0.08)
+		report(L("Ruošiamas aplankas…", "Preparing the folder…", "Готовится папка…"), 0.08)
 		entries, _ := os.ReadDir(dir)
 		for _, e := range entries {
 			_ = os.RemoveAll(filepath.Join(dir, e.Name()))
@@ -221,7 +233,7 @@ func doInstall(dir string, desktop, quiet bool, report step) (err error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	copying := L("Kopijuojami failai…", "Copying files…")
+	copying := L("Kopijuojami failai…", "Copying files…", "Копируются файлы…")
 	last := time.Now()
 	if err := pay.Extract(dir, func(done, total int64) {
 		if time.Since(last) > 60*time.Millisecond || done == total {
@@ -231,7 +243,7 @@ func doInstall(dir string, desktop, quiet bool, report step) (err error) {
 	}); err != nil {
 		return err
 	}
-	report(L("Kuriamos nuorodos…", "Creating shortcuts…"), 0.93)
+	report(L("Kuriamos nuorodos…", "Creating shortcuts…", "Создаются ярлыки…"), 0.93)
 	if err := pay.CopyStub(filepath.Join(dir, uninstallerName(cfg))); err != nil {
 		return err
 	}
@@ -248,7 +260,7 @@ func doInstall(dir string, desktop, quiet bool, report step) (err error) {
 		return err
 	}
 	registerTypes(cfg, dir)
-	report(L("Baigta", "Done"), 1)
+	report(L("Baigta", "Done", "Готово"), 1)
 	return nil
 }
 
@@ -263,7 +275,7 @@ func uninstallMain(silent bool) {
 		_ = json.Unmarshal(b, &cfg)
 	}
 	if cfg.Name == "" {
-		msgBox(L("Nerasta, ką pašalinti.", "Nothing to remove was found."), 0x10)
+		msgBox(L("Nerasta, ką pašalinti.", "Nothing to remove was found.", "Не найдено, что удалять."), 0x10)
 		return
 	}
 	// the uninstaller cannot delete itself: run a copy from the temp folder
@@ -301,9 +313,9 @@ func doUninstall(removeData bool, report step) error {
 	if report == nil {
 		report = func(string, float64) {}
 	}
-	report(L("Uždaroma "+cfg.Name+"…", "Closing "+cfg.Name+"…"), 0.1)
+	report(L("Uždaroma "+cfg.Name+"…", "Closing "+cfg.Name+"…", "Закрывается "+cfg.Name+"…"), 0.1)
 	closeApp(cfg)
-	report(L("Šalinami failai…", "Removing files…"), 0.4)
+	report(L("Šalinami failai…", "Removing files…", "Удаляются файлы…"), 0.4)
 	_ = os.Remove(startMenuLink(cfg))
 	_ = os.Remove(desktopLink(cfg))
 	_ = registry.DeleteKey(registry.CURRENT_USER, uninstallKey+`\`+cfg.ID)
@@ -316,14 +328,14 @@ func doUninstall(removeData bool, report step) error {
 		time.Sleep(600 * time.Millisecond)
 	}
 	if removeData {
-		report(L("Šalinami nustatymai…", "Removing settings…"), 0.8)
+		report(L("Šalinami nustatymai…", "Removing settings…", "Удаляются настройки…"), 0.8)
 		for _, d := range cfg.DataDirs {
 			if p := expand(d); len(p) > 8 && filepath.IsAbs(p) {
 				_ = os.RemoveAll(p)
 			}
 		}
 	}
-	report(L("Pašalinta", "Removed"), 1)
+	report(L("Pašalinta", "Removed", "Удалено"), 1)
 	return lastErr
 }
 
@@ -338,9 +350,9 @@ func showWindow(state map[string]any) {
 	wc := wndClassEx{WndProc: syscall.NewCallback(wndProc), Instance: inst, Icon: icon, IconSm: icon, Cursor: cursor, ClassName: u16(cls)}
 	wc.Size = uint32(unsafe.Sizeof(wc))
 	pRegisterClassExW.Call(uintptr(unsafe.Pointer(&wc)))
-	title := cfg.Name + " " + L("diegimas", "Setup")
+	title := cfg.Name + " " + L("diegimas", "Setup", "установка")
 	if mode == "uninstall" {
-		title = L("Pašalinti ", "Remove ") + cfg.Name
+		title = L("Pašalinti ", "Remove ", "Удалить ") + cfg.Name
 	}
 	const style = 0x00C00000 | 0x00080000 | 0x00020000 // caption, system menu, minimize box
 	hwnd, _, _ = pCreateWindowExW.Call(0, uintptr(unsafe.Pointer(u16(cls))), uintptr(unsafe.Pointer(u16(title))),
@@ -376,7 +388,7 @@ func showWindow(state map[string]any) {
 		_ = s.PutIsZoomControlEnabled(false)
 		_ = s.PutIsStatusBarEnabled(false)
 	}
-	boot, _ := json.Marshal(map[string]any{"cfg": cfg, "lang": map[bool]string{true: "lt", false: "en"}[lt], "state": state})
+	boot, _ := json.Marshal(map[string]any{"cfg": cfg, "lang": lang, "state": state})
 	page := strings.Replace(uiHTML, "/*BOOT*/null", string(boot), 1)
 	web.NavigateToString(page)
 	fit()
@@ -388,21 +400,21 @@ func showWindow(state map[string]any) {
 // fallback: no WebView2 on this PC – ask with plain Windows boxes
 func fallback(state map[string]any) {
 	if mode == "uninstall" {
-		if msgBox(L("Pašalinti ", "Remove ")+cfg.Name+"?", 0x24) == 6 {
+		if msgBox(L("Pašalinti ", "Remove ", "Удалить ")+cfg.Name+"?", 0x24) == 6 {
 			if err := doUninstall(false, nil); err != nil {
 				msgBox(err.Error(), 0x10)
 			} else {
-				msgBox(cfg.Name+L(" pašalinta.", " was removed."), 0x40)
+				msgBox(cfg.Name+L(" pašalinta.", " was removed.", " удалена."), 0x40)
 			}
 		}
 		os.Exit(0)
 	}
-	q := fmt.Sprintf(L("Įdiegti %s %s į\n%s ?", "Install %s %s to\n%s ?"), cfg.Name, cfg.Version, install)
+	q := fmt.Sprintf(L("Įdiegti %s %s į\n%s ?", "Install %s %s to\n%s ?", "Установить %s %s в\n%s ?"), cfg.Name, cfg.Version, install)
 	if msgBox(q, 0x24) != 6 {
 		os.Exit(0)
 	}
 	if err := doInstall(install, true, true, nil); err != nil {
-		msgBox(L("Nepavyko įdiegti: ", "Install failed: ")+err.Error(), 0x10)
+		msgBox(L("Nepavyko įdiegti: ", "Install failed: ", "Не удалось установить: ")+err.Error(), 0x10)
 		os.Exit(1)
 	}
 	launch(filepath.Join(install, cfg.Exe))
@@ -482,7 +494,7 @@ func onMessage(raw string, _ *edge.ICoreWebView2, _ *edge.ICoreWebView2WebMessag
 	switch m.Cmd {
 	case "browse":
 		onUI(func() {
-			if d := pickFolder(hwnd, L("Kur įdiegti "+cfg.Name+"?", "Where to install "+cfg.Name+"?")); d != "" {
+			if d := pickFolder(hwnd, L("Kur įdiegti "+cfg.Name+"?", "Where to install "+cfg.Name+"?", "Куда установить "+cfg.Name+"?")); d != "" {
 				if !strings.EqualFold(filepath.Base(d), cfg.Name) {
 					d = filepath.Join(d, cfg.Name)
 				}

@@ -4,8 +4,8 @@ package kit
 
 import (
 	"archive/zip"
-	"compress/flate"
 	"bytes"
+	"compress/flate"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -19,23 +19,24 @@ import (
 
 // Config describes the app inside an installer.
 type Config struct {
-	ID            string   `json:"id"`        // registry key name, e.g. "com.vakajank.recall"
-	Name          string   `json:"name"`      // "Recall"
-	Version       string   `json:"version"`   // "1.0.2"
-	Exe           string   `json:"exe"`       // main program inside the folder, e.g. "Recall.exe"
-	Publisher     string   `json:"publisher"` // shown in Windows "Installed apps"
-	Description   string   `json:"description"`
-	DescriptionLT string   `json:"descriptionLt,omitempty"`
-	Accent        string   `json:"accent"`  // main colour, e.g. "#7c5cff"
-	Accent2       string   `json:"accent2"` // second colour of the gradient
-	URL           string   `json:"url,omitempty"`
-	Icon          string   `json:"icon,omitempty"`    // PNG as a data: URL, shown in the window
-	License       string   `json:"license,omitempty"` // license text
-	DataDirs      []string `json:"dataDirs,omitempty"` // settings folders, e.g. "%APPDATA%\\Recall" (removed only if the user asks)
-	OldNames      []string `json:"oldNames,omitempty"` // names of earlier installers to replace
+	ID            string     `json:"id"`        // registry key name, e.g. "com.vakajank.recall"
+	Name          string     `json:"name"`      // "Recall"
+	Version       string     `json:"version"`   // "1.0.2"
+	Exe           string     `json:"exe"`       // main program inside the folder, e.g. "Recall.exe"
+	Publisher     string     `json:"publisher"` // shown in Windows "Installed apps"
+	Description   string     `json:"description"`
+	DescriptionLT string     `json:"descriptionLt,omitempty"`
+	DescriptionRU string     `json:"descriptionRu,omitempty"`
+	Accent        string     `json:"accent"`  // main colour, e.g. "#7c5cff"
+	Accent2       string     `json:"accent2"` // second colour of the gradient
+	URL           string     `json:"url,omitempty"`
+	Icon          string     `json:"icon,omitempty"`      // PNG as a data: URL, shown in the window
+	License       string     `json:"license,omitempty"`   // license text
+	DataDirs      []string   `json:"dataDirs,omitempty"`  // settings folders, e.g. "%APPDATA%\\Recall" (removed only if the user asks)
+	OldNames      []string   `json:"oldNames,omitempty"`  // names of earlier installers to replace
 	FileTypes     []FileType `json:"fileTypes,omitempty"` // documents the app opens, e.g. .cadenza
-	Size          int64    `json:"size"`               // unpacked size in bytes
-	Files         int      `json:"files"`
+	Size          int64      `json:"size"`                // unpacked size in bytes
+	Files         int        `json:"files"`
 }
 
 // FileType is a document type the app opens when double-clicked.
@@ -51,11 +52,11 @@ const footerLen = 24
 
 // Payload is what was found inside an installer.
 type Payload struct {
-	Config    Config
-	StubLen   int64 // length of the setup program alone (used for the uninstaller)
-	zipOff    int64
-	zipLen    int64
-	file      *os.File
+	Config  Config
+	StubLen int64 // length of the setup program alone (used for the uninstaller)
+	zipOff  int64
+	zipLen  int64
+	file    *os.File
 }
 
 var ErrNoPayload = errors.New("this setup file has no app inside")
