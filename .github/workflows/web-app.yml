@@ -46,7 +46,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(inputs.windows && '["windows-latest","macos-latest","ubuntu-latest"]' || '["macos-latest","ubuntu-latest"]') }}
+        os: ${{ fromJSON(inputs.windows && '["windows-latest","macos-15-intel","ubuntu-latest"]' || '["macos-15-intel","ubuntu-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
