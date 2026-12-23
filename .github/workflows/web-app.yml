@@ -27,6 +27,7 @@ on:
       category:    { type: string, required: false, default: "public.app-category.entertainment" }
       artifact:    { type: string, required: false, default: "web" }
       url:         { type: string, required: false, default: "", description: "Open this web address instead of the bundled index.html (index.html is then shown only when offline)" }
+      old-name:    { type: string, required: false, default: "", description: "Name the app had before: its data and shortcuts are taken over" }
       native-http: { type: boolean, required: false, default: false, description: "Let the page read other sites (no CORS limits) in the apps" }
       desktop:     { type: boolean, required: false, default: true, description: "Build the computer apps (turn off when the project already has them)" }
       windows:     { type: boolean, required: false, default: true, description: "Also build the Windows app (turn off when the project has its own)" }
@@ -72,6 +73,7 @@ jobs:
           I_CAT: ${{ inputs.category }}
           I_URL: ${{ inputs.url }}
           I_HTTP: ${{ inputs.native-http }}
+          I_OLD: ${{ inputs.old-name }}
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
         run: |
           cp "${{ inputs.icon }}" _desk/icon.png
@@ -80,6 +82,8 @@ jobs:
           const { app, BrowserWindow, shell, session } = require('electron');
           const path = require('path');
           const cfg = require('./package.json');
+          // a renamed app keeps using the folder with its earlier data
+          if (cfg.oldName) app.setPath('userData', path.join(app.getPath('appData'), cfg.oldName));
           app.whenReady().then(() => {
             const web = { contextIsolation: true, webSecurity: !cfg.nativeHttp, autoplayPolicy: 'no-user-gesture-required' };
             session.defaultSession.setPermissionRequestHandler((wc, perm, cb) => cb(['media', 'fullscreen', 'notifications', 'clipboard-sanitized-write'].includes(perm)));
@@ -94,7 +98,7 @@ jobs:
           node -e '
             const e=process.env, v=process.env.V;
             require("fs").writeFileSync("package.json", JSON.stringify({
-              name: e.I_FILE.toLowerCase(), productName: e.I_NAME, version: v, main: "main.js", bg: e.I_BG, startUrl: e.I_URL || "", nativeHttp: e.I_HTTP === "true",
+              name: e.I_FILE.toLowerCase(), productName: e.I_NAME, version: v, main: "main.js", bg: e.I_BG, startUrl: e.I_URL || "", nativeHttp: e.I_HTTP === "true", oldName: e.I_OLD || "",
               author: { name: "Vakaris Jonas Jankauskas", email: "vakajank-cy@users.noreply.github.com" },
               description: e.I_DESC || e.I_NAME, homepage: "https://github.com/" + process.env.GITHUB_REPOSITORY,
               build: {
@@ -126,7 +130,8 @@ jobs:
           description: ${{ inputs.description }}
           description-lt: ${{ inputs.description-lt }}
           url: https://github.com/${{ github.repository }}
-          data: "%APPDATA%\\${{ inputs.name }}"
+          old-names: ${{ inputs.old-name }}
+          data: "%APPDATA%\\${{ inputs.old-name || inputs.name }}"
       - name: Upload to release
         shell: bash
         env: { GH_TOKEN: "${{ github.token }}" }
@@ -171,8 +176,15 @@ jobs:
             sed -i "s#</manifest>#$P</manifest>#" "$M"
             grep -c uses-permission "$M"
           fi
-          mkdir -p assets && cp "$RUNNER_TEMP/logo.png" assets/logo.png
-          npm i -D @capacitor/assets@3
+          ICON="$GITHUB_WORKSPACE/${{ inputs.icon }}"; ICON="${ICON%.png}"
+          mkdir -p assets && npm i -D @capacitor/assets@3
+          if [ -f "$ICON-square.png" ] && [ -f "$ICON-mark.png" ] && [ -f "$ICON-bg.png" ]; then
+            # a full logo: the picture fills the whole icon, and Android can cut it into any shape
+            cp "$ICON-square.png" assets/icon-only.png; cp "$ICON-mark.png" assets/icon-foreground.png; cp "$ICON-bg.png" assets/icon-background.png
+            node -e "const s=require('sharp');(async()=>{const l=await s(process.argv[1]).resize(640).toBuffer();for(const n of ['splash','splash-dark'])await s({create:{width:2732,height:2732,channels:3,background:process.env.I_BG}}).composite([{input:l,gravity:'centre'}]).png().toFile('assets/'+n+'.png')})()" "$RUNNER_TEMP/logo.png"
+          else
+            cp "$RUNNER_TEMP/logo.png" assets/logo.png
+          fi
           npx capacitor-assets generate --android --iconBackgroundColor "$I_BG" --iconBackgroundColorDark "$I_BG" --splashBackgroundColor "$I_BG" --splashBackgroundColorDark "$I_BG"
           sed -i "s/versionName \"1.0\"/versionName \"${TAG#v}\"/" android/app/build.gradle
           npx cap sync android
@@ -219,8 +231,15 @@ jobs:
           case ",$I_DEV," in *,camera,*)
             /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string $I_NAME uses the camera when you take a photo." $PL || true
             /usr/libexec/PlistBuddy -c "Add :NSPhotoLibraryUsageDescription string $I_NAME lets you pick a photo." $PL || true ;; esac
-          mkdir -p assets && cp "$RUNNER_TEMP/logo.png" assets/logo.png
-          npm i -D @capacitor/assets@3
+          ICON="$GITHUB_WORKSPACE/${{ inputs.icon }}"; ICON="${ICON%.png}"
+          mkdir -p assets && npm i -D @capacitor/assets@3
+          if [ -f "$ICON-square.png" ] && [ -f "$ICON-mark.png" ] && [ -f "$ICON-bg.png" ]; then
+            # a full logo: the picture fills the whole icon, and Android can cut it into any shape
+            cp "$ICON-square.png" assets/icon-only.png; cp "$ICON-mark.png" assets/icon-foreground.png; cp "$ICON-bg.png" assets/icon-background.png
+            node -e "const s=require('sharp');(async()=>{const l=await s(process.argv[1]).resize(640).toBuffer();for(const n of ['splash','splash-dark'])await s({create:{width:2732,height:2732,channels:3,background:process.env.I_BG}}).composite([{input:l,gravity:'centre'}]).png().toFile('assets/'+n+'.png')})()" "$RUNNER_TEMP/logo.png"
+          else
+            cp "$RUNNER_TEMP/logo.png" assets/logo.png
+          fi
           npx capacitor-assets generate --ios --iconBackgroundColor "$I_BG" --iconBackgroundColorDark "$I_BG" --splashBackgroundColor "$I_BG" --splashBackgroundColorDark "$I_BG"
           sed -i '' "s/MARKETING_VERSION = 1.0;/MARKETING_VERSION = ${TAG#v};/g" ios/App/App.xcodeproj/project.pbxproj
           npx cap sync ios

@@ -251,6 +251,9 @@ func doInstall(dir string, desktop, quiet bool, report step) (err error) {
 	_ = os.WriteFile(filepath.Join(dir, ".novasetup.json"), cb, 0o644)
 	exe := filepath.Join(dir, cfg.Exe)
 	_ = shortcut(startMenuLink(cfg), exe, dir, cfg.Description)
+	if removeOldLinks(cfg) {
+		desktop = true // the app was on the desktop under its old name
+	}
 	if desktop {
 		_ = shortcut(desktopLink(cfg), exe, dir, cfg.Description)
 	} else {

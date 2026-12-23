@@ -13,7 +13,7 @@ What it does on the computer:
 - Installs **for the current user** in `%LOCALAPPDATA%\Programs\<App>`, so no administrator rights are needed.
 - Adds a **Start menu** shortcut and, if you want, a **desktop** shortcut.
 - Appears in **Settings → Apps → Installed apps** with its version, publisher, size and an uninstaller.
-- Updates in place, and replaces installs made earlier with other installers (NSIS, Inno Setup). Your settings are kept.
+- Updates in place, and replaces installs made earlier with other installers (NSIS, Inno Setup). Your settings are kept. When an app gets a new name (`old-names`), the shortcuts with the old name are replaced.
 - Works quietly from the command line: `App-Setup.exe /S` installs, and `/D=<folder>` chooses the folder. `"Uninstall App.exe" --uninstall /S` removes the app.
 - Uses Microsoft Edge WebView2, which comes with Windows 10 and 11. If WebView2 is missing, it falls back to plain Windows message boxes.
 

@@ -20,6 +20,7 @@ on:
       dir:      { type: string, required: false, default: ".", description: "Folder with the Go main package" }
       go:       { type: string, required: false, default: "1.24" }
       ldflags:  { type: string, required: false, default: "-s -w" }
+      old-file: { type: string, required: false, default: "", description: "File name the app had before (the new .deb replaces it)" }
       category: { type: string, required: false, default: "Utility", description: "Linux menu category" }
       args:     { type: string, required: false, default: "", description: "Arguments the menu entry passes" }
       description: { type: string, required: false, default: "" }
@@ -111,6 +112,8 @@ jobs:
             cp "$RUNNER_TEMP/icon512.png" "$P/usr/share/icons/hicolor/512x512/apps/$low.png"
             desk "/usr/bin/$low" > "$P/usr/share/applications/$low.desktop"
             printf 'Package: %s\nVersion: %s\nArchitecture: %s\nMaintainer: Vakaris Jonas Jankauskas <vakajank-cy@users.noreply.github.com>\nDescription: %s\nSection: utils\nPriority: optional\n' "$low" "$V" "$a" "${{ inputs.description }}" > "$P/DEBIAN/control"
+            OLD=$(echo "${{ inputs.old-file }}" | tr 'A-Z' 'a-z')
+            if [ -n "$OLD" ]; then printf 'Conflicts: %s\nReplaces: %s\n' "$OLD" "$OLD" >> "$P/DEBIAN/control"; fi
             dpkg-deb --root-owner-group --build "$P" "$FILE-$V-linux-$a.deb"
           done
           ls -la *.zip *.AppImage *.deb

@@ -204,9 +204,15 @@ func runElevated(exe, args string, timeout time.Duration) error {
 // closeApp stops the app if it is running from the install folder
 // (no /T: when an app updates itself, this setup was started from the app's own process tree)
 func closeApp(cfg kit.Config) {
-	_ = hidden("taskkill.exe", "/F", "/IM", cfg.Exe)
-	for i := 0; i < 40 && appRunning(cfg.Exe); i++ { // wait until the files are free, at most 10 s
-		time.Sleep(250 * time.Millisecond)
+	exes := []string{cfg.Exe}
+	for _, n := range cfg.OldNames { // the app may still run under the name it had before
+		exes = append(exes, n+".exe")
+	}
+	for _, exe := range exes {
+		_ = hidden("taskkill.exe", "/F", "/IM", exe)
+		for i := 0; i < 40 && appRunning(exe); i++ { // wait until the files are free, at most 10 s
+			time.Sleep(250 * time.Millisecond)
+		}
 	}
 	time.Sleep(300 * time.Millisecond)
 }
@@ -240,6 +246,21 @@ func desktopLink(cfg kit.Config) string {
 		d = filepath.Join(os.Getenv("USERPROFILE"), "Desktop")
 	}
 	return filepath.Join(d, cfg.Name+".lnk")
+}
+
+// removeOldLinks deletes the shortcuts of the names the app had before; it reports whether one was on the desktop
+func removeOldLinks(cfg kit.Config) (hadDesktop bool) {
+	for _, n := range cfg.OldNames {
+		if n == cfg.Name {
+			continue
+		}
+		old := kit.Config{Name: n}
+		_ = os.Remove(startMenuLink(old))
+		if os.Remove(desktopLink(old)) == nil {
+			hadDesktop = true
+		}
+	}
+	return hadDesktop
 }
 
 func uninstallerName(cfg kit.Config) string { return "Uninstall " + cfg.Name + ".exe" }
@@ -277,12 +298,12 @@ func launch(path string) {
 // pickFolder shows the Windows "choose a folder" box
 func pickFolder(owner uintptr, title string) string {
 	type browseInfo struct {
-		Owner, Root    uintptr
-		DisplayName    *uint16
-		Title          *uint16
-		Flags          uint32
-		Fn, Param      uintptr
-		Image          int32
+		Owner, Root uintptr
+		DisplayName *uint16
+		Title       *uint16
+		Flags       uint32
+		Fn, Param   uintptr
+		Image       int32
 	}
 	buf := make([]uint16, 260)
 	bi := browseInfo{Owner: owner, DisplayName: &buf[0], Title: u16(title), Flags: 0x0001 | 0x0040} // only folders, new style
